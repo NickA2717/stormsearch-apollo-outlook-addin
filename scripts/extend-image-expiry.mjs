@@ -24,7 +24,8 @@
  * Safety: before writing anything back it checks what it read. An `i:` value must start with the signature of
  * a PNG, JPEG, GIF, WebP or BMP (the Worker's own upload allowlist), and an `h:` value must be a 32-character
  * hex key; anything else is skipped and counted, never rewritten. This guards against wrangler ever printing a
- * banner into the bytes. wrangler's own log lines are also turned off (WRANGLER_LOG=error).
+ * banner into the bytes. WRANGLER_LOG is left at its default: at 'error', wrangler 4.154 prints nothing at all to
+ * stdout, not even the key list, so the script read zero keys (found on the first live dry run, 2026-12-18).
  *
  * Usage (from the repo root):
  *   node scripts/extend-image-expiry.mjs                      # dry run, read-only
@@ -54,7 +55,8 @@ const day = (unixSeconds) => new Date(unixSeconds * 1000).toISOString().slice(0,
 
 /** Real command runner: the pinned wrangler of worker-images, never npx. Returns stdout as a Buffer. */
 export function wranglerRunner(wrangler = join(WORKER_DIR, 'node_modules/.bin/wrangler')) {
-	const env = { ...process.env, WRANGLER_LOG: 'error', WRANGLER_SEND_METRICS: 'false' };
+	const env = { ...process.env, WRANGLER_SEND_METRICS: 'false' };
+	delete env.WRANGLER_LOG; // 'error' silences stdout entirely, key list included
 	return (args) => execFileSync(wrangler, args, { cwd: WORKER_DIR, env, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
