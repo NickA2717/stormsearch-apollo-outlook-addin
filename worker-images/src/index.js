@@ -26,7 +26,15 @@
  *   - Oversize requests rejected from Content-Length before buffering;
  *     2 MB hard cap on the buffered body.
  *   - Daily upload quota (fails closed when exceeded).
- *   - 1-year retention (KV TTL) — matches the immutable cache header.
+ *   - NO EXPIRY (changed 2026-12-18). Stored images used to carry a 365-day KV TTL, and a
+ *     re-upload of the same image deduped to the old object without renewing it, so a logo
+ *     inside an email already sent or queued in an Apollo sequence broke a year after its
+ *     first upload (the first ones in July 2027). The email carries the URL for good, so
+ *     the image must outlive it: no TTL on the image or its dedupe entry. Cost is bounded
+ *     by the 2 MB cap, the daily upload cap and the dedupe (see learnings.md). Only the
+ *     daily quota counter still expires. A re-upload of a known image also re-writes its
+ *     entries without a TTL, which makes any image from before this change permanent the
+ *     next time anyone pushes it; scripts/extend-image-expiry.mjs does the rest in one go.
  *   - Served with X-Content-Type-Options: nosniff.
  *   - The key is used transiently for validation only; never stored.
  *
@@ -45,7 +53,7 @@ import { beginCall } from "../../worker/src/usage-log.js";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const DAILY_UPLOAD_CAP = 500;
-const RETENTION_SECONDS = 365 * 24 * 3600;
+const QUOTA_COUNTER_SECONDS = 2 * 24 * 3600; // the only key that still expires
 
 // Failure category of each of this Worker's own error codes (the usage log's fixed list).
 const CATEGORY = {
@@ -266,12 +274,21 @@ export default {
         let key = existingKey;
         if (!key) {
           key = randomKey();
-          await env.IMG.put(`i:${key}`, body, {
-            metadata: { ct },
-            expirationTtl: RETENTION_SECONDS,
-          });
-          await env.IMG.put(`h:${hash}`, key, { expirationTtl: RETENTION_SECONDS });
-          await env.IMG.put(quotaKey, String(used + 1), { expirationTtl: 2 * 24 * 3600 });
+          // No expirationTtl: the URL lives in sent emails for good (see the header).
+          await env.IMG.put(`i:${key}`, body, { metadata: { ct } });
+          await env.IMG.put(`h:${hash}`, key);
+          await env.IMG.put(quotaKey, String(used + 1), { expirationTtl: QUOTA_COUNTER_SECONDS });
+        } else {
+          // A known image (the same signature logo is pushed again with every email). Re-write both entries
+          // with no expiry: this also drops the 365-day TTL of anything stored before 2026-12-18 and
+          // restores an image whose entry lapsed while its dedupe entry survived (we hold the bytes, and
+          // the hash proves they are the same). Best effort: a KV hiccup must not turn a 200 into a 500.
+          try {
+            await env.IMG.put(`i:${key}`, body, { metadata: { ct } });
+            await env.IMG.put(`h:${hash}`, key);
+          } catch (_) {
+            /* the existing entries keep serving until their old expiry */
+          }
         }
 
         return done(

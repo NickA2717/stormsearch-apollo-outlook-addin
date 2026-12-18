@@ -29,7 +29,7 @@ Not served:
 - `worker/`: the CORS proxy Worker (`stormsearch-apollo-proxy`) that forwards the browser's Apollo calls, since Apollo sends CORS headers only to its own extension. On the firm Cloudflare account (`stormsearch-apollo-proxy.jyurk.workers.dev`) since 2026-10-23; the old copy on Nick's personal account (`n-alioto7`) is a fallback until the switch is proven in Outlook, then Nick deletes it.
 - `worker-images/`: the Worker that hosts signature images at push time (one KV namespace), also on the firm account.
 - `worker/src/usage-log.js`: the usage-log writer both Workers import; `worker/tests/` and `worker-images/tests/`: the offline suites.
-- `docs/`: `RUNBOOK_USAGE_LOG.md` and `PERFORMANCE_LOG.md`. `scripts/`: `usage-report.mjs` (the read-only report) and `capture-replies.mjs` (before and after reply hashes for a deploy).
+- `docs/`: `RUNBOOK_USAGE_LOG.md` and `PERFORMANCE_LOG.md`. `scripts/`: `usage-report.mjs` (the read-only report) and `capture-replies.mjs` (before and after reply hashes for a deploy), and `extend-image-expiry.mjs` (one-time: makes images stored before 2026-12-18 permanent; dry run unless `--apply`, run only on Nick's go).
 - `learnings.md`: outside-world facts. `README.md`: what it is and how to install it.
 
 ## Layout exceptions
