@@ -17,8 +17,8 @@
  * never changes a value. Re-running it is safe: entries that no longer expire are skipped.
  *
  * Default is a DRY RUN: it only lists keys and reports counts and the earliest and latest expiry.
- * Writing needs --apply. Needs the Cloudflare login the pinned wrangler already uses for the firm account
- * (the same one `npm run deploy` uses). It prints counts and dates only, never a key name: the `i:` keys are
+ * Writing needs --apply. Needs CLOUDFLARE_API_TOKEN in the environment, for the Workers' account; without it the
+ * script stops and never falls back to a saved `wrangler login`. It prints counts and dates only, never a key name: the `i:` keys are
  * the secret random parts of the public image URLs.
  *
  * Safety: before writing anything back it checks what it read. An `i:` value must start with the signature of
@@ -55,6 +55,7 @@ const day = (unixSeconds) => new Date(unixSeconds * 1000).toISOString().slice(0,
 
 /** Real command runner: the pinned wrangler of worker-images, never npx. Returns stdout as a Buffer. */
 export function wranglerRunner(wrangler = join(WORKER_DIR, 'node_modules/.bin/wrangler')) {
+	if (!process.env.CLOUDFLARE_API_TOKEN) throw new Error('Stopped: CLOUDFLARE_API_TOKEN is not set, so nothing was read or changed.');
 	const env = { ...process.env, WRANGLER_SEND_METRICS: 'false' };
 	delete env.WRANGLER_LOG; // 'error' silences stdout entirely, key list included
 	return (args) => execFileSync(wrangler, args, { cwd: WORKER_DIR, env, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
